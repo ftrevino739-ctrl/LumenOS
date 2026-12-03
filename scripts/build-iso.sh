@@ -96,6 +96,14 @@ mount -t proc proc "$ROOTFS/proc"
 mount -t sysfs sysfs "$ROOTFS/sys"
 mount --bind /run "$ROOTFS/run"
 
+# The live ISO registers its installer medium as an APT cdrom source. It is not
+# mounted in this chroot, so remove stale cdrom entries and use online Ubuntu repos.
+if [[ -f "$ROOTFS/etc/apt/sources.list" ]]; then
+  sed -i -E '/^[[:space:]]*deb([[:space:]]+\[[^]]+\])?[[:space:]]+(cdrom:|file:\/\/\/cdrom|file:\/cdrom)/d' "$ROOTFS/etc/apt/sources.list"
+fi
+if [[ -d "$ROOTFS/etc/apt/sources.list.d" ]]; then
+  find "$ROOTFS/etc/apt/sources.list.d" -type f -name '*.list' -exec sed -i -E '/^[[:space:]]*deb([[:space:]]+\[[^]]+\])?[[:space:]]+(cdrom:|file:\/\/\/cdrom|file:\/cdrom)/d' {} +
+fi
 chroot "$ROOTFS" apt-get update
 chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/lumen-build/lumen-desktop.deb
 chroot "$ROOTFS" apt-get clean
