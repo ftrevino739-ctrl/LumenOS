@@ -96,27 +96,33 @@ mount -t proc proc "$ROOTFS/proc"
 mount -t sysfs sysfs "$ROOTFS/sys"
 mount --bind /run "$ROOTFS/run"
 
-# The live ISO registers its installer medium as an APT cdrom source. It is not
-# mounted in this chroot, so remove stale cdrom entries and use online Ubuntu repos.
-if [[ -f "$ROOTFS/etc/apt/sources.list" ]]; then
-  sed -i -E '/^[[:space:]]*deb([[:space:]]+\[[^]]+\])?[[:space:]]+(cdrom:|file:\/\/\/cdrom|file:\/cdrom)/d' "$ROOTFS/etc/apt/sources.list"
-fi
-if [[ -d "$ROOTFS/etc/apt/sources.list.d" ]]; then
-  find "$ROOTFS/etc/apt/sources.list.d" -type f -name '*.list' -exec sed -i -E '/^[[:space:]]*deb([[:space:]]+\[[^]]+\])?[[:space:]]+(cdrom:|file:\/\/\/cdrom|file:\/cdrom)/d' {} +
-  # Ubuntu 26.04 uses deb822 .sources files; remove complete stanzas
-  # whose URIs field points to the live installer medium.
-  python3 - "$ROOTFS/etc/apt/sources.list.d" <<'PY'
+# Remove the live installer medium from every APT source format.
+# Kubuntu may encode it as "deb cdrom:[...]" or as a deb822 "URIs: file:/cdrom".
+python3 - "$ROOTFS/etc/apt" <<'PY'
 import pathlib, sys
 root = pathlib.Path(sys.argv[1])
-for path in root.glob("*.sources"):
-    text = path.read_text()
-    kept = []
-    for paragraph in text.split("\\n\\n"):
-        if "file:/cdrom" not in paragraph and "cdrom:" not in paragraph:
-            if paragraph.strip():
-                kept.append(paragraph.strip())
-    path.write_text("\\n\\n".join(kept) + ("\\n" if kept else ""))
+needles = ("cdrom:", "file:/cdrom", "file:///cdrom")
+for path in root.rglob("*"):
+    if not path.is_file() or path.suffix not in (".list", ".sources") and path.name != "sources.list":
+        continue
+    try:
+        text = path.read_text()
+    except (UnicodeDecodeError, OSError):
+        continue
+    if path.suffix == ".sources":
+        blocks = []
+        for block in text.split("\\n\\n"):
+            if block.strip() and not any(n in block.lower() for n in needles):
+                blocks.append(block.strip())
+        updated = "\\n\\n".join(blocks) + ("\\n" if blocks else "")
+    else:
+        updated = "".join(line for line in text.splitlines(keepends=True)
+                          if not any(n in line.lower() for n in needles))
+    path.write_text(updated)
 PY
+if grep -RniE 'cdrom:|file:/cdrom|file:///cdrom' "$ROOTFS/etc/apt"; then
+  echo "A stale installer-medium APT source remains." >&2
+  exit 1
 fi
 chroot "$ROOTFS" apt-get update
 chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/lumen-build/lumen-desktop.deb
