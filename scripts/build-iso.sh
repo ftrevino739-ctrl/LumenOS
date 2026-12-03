@@ -103,6 +103,20 @@ if [[ -f "$ROOTFS/etc/apt/sources.list" ]]; then
 fi
 if [[ -d "$ROOTFS/etc/apt/sources.list.d" ]]; then
   find "$ROOTFS/etc/apt/sources.list.d" -type f -name '*.list' -exec sed -i -E '/^[[:space:]]*deb([[:space:]]+\[[^]]+\])?[[:space:]]+(cdrom:|file:\/\/\/cdrom|file:\/cdrom)/d' {} +
+  # Ubuntu 26.04 uses deb822 .sources files; remove complete stanzas
+  # whose URIs field points to the live installer medium.
+  python3 - "$ROOTFS/etc/apt/sources.list.d" <<'PY'
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+for path in root.glob("*.sources"):
+    text = path.read_text()
+    kept = []
+    for paragraph in text.split("\\n\\n"):
+        if "file:/cdrom" not in paragraph and "cdrom:" not in paragraph:
+            if paragraph.strip():
+                kept.append(paragraph.strip())
+    path.write_text("\\n\\n".join(kept) + ("\\n" if kept else ""))
+PY
 fi
 chroot "$ROOTFS" apt-get update
 chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/lumen-build/lumen-desktop.deb
