@@ -1,0 +1,81 @@
+name: Build LumenOS bootable ISO
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/build-iso.sh"
+      - "desktop/**"
+      - "config/**"
+      - ".github/workflows/build-iso.yml"
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lumen-iso-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-iso:
+    # GitHub-hosted runner; no changes are made to the user's computer.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Check out LumenOS
+        uses: actions/checkout@v4
+
+      - name: Free runner disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Install ISO build and desktop build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake pkg-config \
+            qt6-base-dev qt6-declarative-dev \
+            qml6-module-qtqml qml6-module-qtqml-models \
+            qml6-module-qtqml-workerscript qml6-module-qtquick \
+            qml6-module-qtquick-controls qml6-module-qtquick-layouts \
+            qml6-module-qtquick-window qml6-module-qtquick-templates \
+            xorriso squashfs-tools curl ca-certificates
+
+      - name: Build Lumen desktop Debian package
+        run: |
+          cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+          cpack --config build/CPackConfig.cmake -G DEB
+          dpkg-deb --info lumen-desktop-*.deb
+
+      - name: Download official Kubuntu 26.04.1 base ISO
+        run: |
+          curl --fail --location --retry 5 --retry-all-errors \
+            "https://cdimage.ubuntu.com/cdimage/kubuntu/releases/26.04.1/release/kubuntu-26.04.1-desktop-amd64.iso" \
+            --output kubuntu-26.04.1-desktop-amd64.iso
+          ls -lh kubuntu-26.04.1-desktop-amd64.iso
+
+      - name: Build bootable LumenOS ISO
+        run: |
+          sudo bash scripts/build-iso.sh \
+            "$GITHUB_WORKSPACE/kubuntu-26.04.1-desktop-amd64.iso" \
+            "$GITHUB_WORKSPACE"/lumen-desktop-*.deb \
+            "$GITHUB_WORKSPACE/Lumen-26.04.1-amd64.iso"
+          sudo chown "$USER:$USER" Lumen-26.04.1-amd64.iso Lumen-26.04.1-amd64.iso.sha256
+          ls -lh Lumen-26.04.1-amd64.iso*
+          sha256sum --check Lumen-26.04.1-amd64.iso.sha256
+
+      - name: Upload bootable ISO and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: LumenOS-26.04.1-amd64-ISO
+          path: |
+            Lumen-26.04.1-amd64.iso
+            Lumen-26.04.1-amd64.iso.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
