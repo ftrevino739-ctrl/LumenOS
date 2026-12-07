@@ -1,0 +1,1 @@
+kernel: scaffold upstream kernel configuration area

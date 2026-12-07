@@ -1,0 +1,1 @@
+installer: scaffold safe UEFI installer area
