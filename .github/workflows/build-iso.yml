@@ -50,7 +50,8 @@ jobs:
             docker.io/library/fedora:45 bash -euxo pipefail -c '
               dnf -y install lorax lorax-lmc-novirt pykickstart anaconda-tui livecd-tools \
                 xorriso squashfs-tools qemu-img qemu-system-x86-core \
-                python3 rust cargo curl git coreutils findutils util-linux
+                python3 rust cargo rustfmt curl git coreutils findutils util-linux
+              bash tests/validate-fedora-pipeline.sh
               cargo build --release --manifest-path tools/lumen-build/Cargo.toml
               cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- check
               bash scripts/build-iso.sh
