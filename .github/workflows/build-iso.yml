@@ -7,12 +7,16 @@ on:
       - "image/**"
       - "scripts/build-iso.sh"
       - "tools/lumen-build/**"
+      - "tests/**"
+      - "config/**"
       - ".github/workflows/build-iso.yml"
   push:
     paths:
       - "image/**"
       - "scripts/build-iso.sh"
       - "tools/lumen-build/**"
+      - "tests/**"
+      - "config/**"
       - ".github/workflows/build-iso.yml"
     branches: [rewrite/independent-linux-foundation]
 
