@@ -11,6 +11,7 @@ BOOT_ISO_URL="${BOOT_ISO_URL:-https://download.fedoraproject.org/pub/fedora/linu
 BOOT_ISO="$WORK/boot.iso"
 RESULT="$WORK/result"
 KICKSTARTS="$WORK/fedora-kickstarts"
+KICKSTARTS_REPO="${KICKSTARTS_REPO:-https://forge.fedoraproject.org/releng/spin-kickstarts.git}"
 RPM_OUTPUT="$WORK/rpm-output"
 LOCAL_REPO="$WORK/local-repo"
 
@@ -38,7 +39,7 @@ createrepo_c "$LOCAL_REPO"
 
 echo "Fetching the Fedora $FEDORA_RELEASE official KDE live kickstart..."
 if [[ ! -d "$KICKSTARTS/.git" ]]; then
-  git clone --depth 1 --branch "f${FEDORA_RELEASE}" https://pagure.io/fedora-kickstarts.git "$KICKSTARTS"
+  git clone --depth 1 --branch "f${FEDORA_RELEASE}" "$KICKSTARTS_REPO" "$KICKSTARTS"
 fi
 FEDORA_KDE_KS="$KICKSTARTS/fedora-live-kde.ks"
 [[ -f "$FEDORA_KDE_KS" ]] || fail "Official Fedora KDE kickstart not found for release $FEDORA_RELEASE."
