@@ -6,6 +6,7 @@ cd "$ROOT"
 bash -n scripts/build-iso.sh
 grep -q 'FEDORA_RELEASE:-45' scripts/build-iso.sh
 grep -q 'fedora-live-kde.ks' scripts/build-iso.sh
+grep -q 'forge.fedoraproject.org/releng/spin-kickstarts.git' scripts/build-iso.sh
 grep -q 'ID=lumenos' image/lumen-live.ks
 grep -q 'LUMENOS_' scripts/build-iso.sh
 grep -q 'CPACK_RPM_PACKAGE_REQUIRES' desktop/CMakeLists.txt
