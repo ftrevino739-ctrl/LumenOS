@@ -1,25 +1,30 @@
-name: Build LumenOS bootable ISO
+name: Build LumenOS Fedora preview ISO
 
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "image/**"
+      - "scripts/build-iso.sh"
+      - "tools/lumen-build/**"
+      - ".github/workflows/build-iso.yml"
   push:
     paths:
+      - "image/**"
       - "scripts/build-iso.sh"
-      - "desktop/**"
-      - "config/**"
+      - "tools/lumen-build/**"
       - ".github/workflows/build-iso.yml"
-    branches: [main]
+    branches: [rewrite/independent-linux-foundation]
 
 permissions:
   contents: read
 
 concurrency:
-  group: lumen-iso-${{ github.ref }}
+  group: lumenos-fedora-iso-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build-iso:
-    # GitHub-hosted runner; no changes are made to the user's computer.
+  build-fedora-preview:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
@@ -29,53 +34,40 @@ jobs:
       - name: Free runner disk space
         run: |
           df -h /
-          sudo rm -rf /usr/local/lib/android /opt/ghc /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android /opt/hostedtoolcache/CodeQL /usr/share/dotnet /opt/ghc
           sudo docker image prune -af || true
           df -h /
 
-      - name: Install ISO build and desktop build dependencies
+      - name: Install Podman
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config \
-            qt6-base-dev qt6-declarative-dev \
-            qml6-module-qtqml qml6-module-qtqml-models \
-            qml6-module-qtqml-workerscript qml6-module-qtquick \
-            qml6-module-qtquick-controls qml6-module-qtquick-layouts \
-            qml6-module-qtquick-window qml6-module-qtquick-templates \
-            xorriso squashfs-tools curl ca-certificates
+          sudo apt-get install -y podman
 
-      - name: Build Lumen desktop Debian package
+      - name: Build Fedora-based LumenOS image
         run: |
-          cmake -S desktop -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
-          cmake --build build --parallel
-          cpack --config build/CPackConfig.cmake -G DEB
-          dpkg-deb --info lumen-desktop-*.deb
+          sudo podman run --privileged --network host --rm \
+            -v "$GITHUB_WORKSPACE:/workspace:Z" -w /workspace \
+            docker.io/library/fedora:45 bash -euxo pipefail -c '
+              dnf -y install lorax lorax-lmc-novirt pykickstart anaconda-tui livecd-tools \
+                xorriso squashfs-tools qemu-img qemu-system-x86-core \
+                python3 python3-pip rust cargo curl coreutils findutils util-linux \
+                grub2-efi-x64 shim-x64
+              cargo build --release --manifest-path tools/lumen-build/Cargo.toml
+              ./target-does-not-exist 2>/dev/null || true
+              cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- check
+              bash scripts/build-iso.sh
+              cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- verify \
+                "LumenOS-45-x86_64.iso"
+            '
 
-      - name: Download official Kubuntu 26.04.1 base ISO
-        run: |
-          curl --fail --location --retry 5 --retry-all-errors \
-            "https://cdimage.ubuntu.com/cdimage/kubuntu/releases/26.04.1/release/kubuntu-26.04.1-desktop-amd64.iso" \
-            --output kubuntu-26.04.1-desktop-amd64.iso
-          ls -lh kubuntu-26.04.1-desktop-amd64.iso
-
-      - name: Build bootable LumenOS ISO
-        run: |
-          sudo bash scripts/build-iso.sh \
-            "$GITHUB_WORKSPACE/kubuntu-26.04.1-desktop-amd64.iso" \
-            "$GITHUB_WORKSPACE"/lumen-desktop-*.deb \
-            "$GITHUB_WORKSPACE/Lumen-26.04.1-amd64.iso"
-          sudo chown "$USER:$USER" Lumen-26.04.1-amd64.iso Lumen-26.04.1-amd64.iso.sha256
-          ls -lh Lumen-26.04.1-amd64.iso*
-          sha256sum --check Lumen-26.04.1-amd64.iso.sha256
-
-      - name: Upload bootable ISO and checksum
+      - name: Upload Fedora-based ISO and checksums
         uses: actions/upload-artifact@v4
         with:
-          name: LumenOS-26.04.1-amd64-ISO
+          name: LumenOS-Fedora-45-x86_64-preview
           path: |
-            Lumen-26.04.1-amd64.iso
-            Lumen-26.04.1-amd64.iso.sha256
+            LumenOS-45-x86_64.iso
+            LumenOS-45-x86_64.iso.sha256
+            LumenOS-45-x86_64.iso.volume.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
