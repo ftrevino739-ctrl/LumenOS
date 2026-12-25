@@ -1,27 +1,3 @@
-# Initial Ubuntu 26.04 package targets.
-# This is a planning manifest, not yet an installer manifest.
-kubuntu-desktop
-plasma-workspace
-plasma-nm
-plasma-pa
-dolphin
-konsole
-systemsettings
-plasma-discover
-sddm
-network-manager
-firefox
-kde-spectacle
-ark
-kdeconnect
-cmake
-g++
-qt6-base-dev
-qt6-declarative-dev
-qml6-module-qtqml
-qml6-module-qtqml-models
-qml6-module-qtqml-workerscript
-qml6-module-qtquick
-qml6-module-qtquick-controls
-qml6-module-qtquick-layouts
-qml6-module-qtquick-window
+# DEPRECATED: Ubuntu/Kubuntu package manifest from the original remaster.
+# Do not feed this file to the Fedora image builder.
+# Fedora package selections are maintained in fedora45.txt.
