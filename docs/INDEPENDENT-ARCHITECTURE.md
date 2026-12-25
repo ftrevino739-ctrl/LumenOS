@@ -58,3 +58,8 @@ The first milestone is a minimal bootable system, not a desktop ISO.
 - `docs/`: architecture, compatibility, release and safety decisions.
 
 No directory placeholder is a claim that its subsystem already works.
+
+
+## Fedora preview implementation
+
+The first transition image is composed from Fedora's official KDE live kickstart via Lorax. The legacy `config/packages/base.txt` is explicitly deprecated and must not be used for Fedora builds; the new Fedora package target list is `config/packages/fedora45.txt`. The Lumen KDE color scheme uses near-black surfaces and restrained warm gold accents. Full theme asset installation into the live root is a separate packaging step and is not considered complete merely because the assets exist in the repository.
