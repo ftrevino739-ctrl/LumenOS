@@ -1,7 +1,7 @@
 name: Lumen build and validation
 on:
   push:
-    branches: [main, rewrite/independent-linux-foundation]
+    branches: [main]
   pull_request:
     branches: [main, rewrite/independent-linux-foundation]
   workflow_dispatch:
