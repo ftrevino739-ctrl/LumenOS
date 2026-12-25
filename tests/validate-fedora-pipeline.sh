@@ -9,8 +9,9 @@ grep -q 'fedora-live-kde.ks' scripts/build-iso.sh
 grep -q 'ID=lumenos' image/lumen-live.ks
 grep -q 'LUMENOS_' scripts/build-iso.sh
 
-if grep -qiE 'kubuntu|cdimage\\.ubuntu\\.com|ubuntu-(desktop|base)' scripts/build-iso.sh image/lumen-live.ks .github/workflows/build-iso.yml; then
-  echo "Active Fedora image pipeline still references Ubuntu/Kubuntu." >&2
+# Inspect actual source-image and repository references, not explanatory comments.
+if grep -Eqi 'https?://[^ ]*(kubuntu|ubuntu)[^ ]*|kubuntu-[^ ]*\.iso|ubuntu-[^ ]*\.iso' scripts/build-iso.sh image/lumen-live.ks .github/workflows/build-iso.yml; then
+  echo "Active Fedora image pipeline points to an Ubuntu/Kubuntu source." >&2
   exit 1
 fi
 
