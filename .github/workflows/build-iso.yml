@@ -10,22 +10,12 @@ on:
       - "tests/**"
       - "config/**"
       - ".github/workflows/build-iso.yml"
-  push:
-    paths:
-      - "image/**"
-      - "scripts/build-iso.sh"
-      - "tools/lumen-build/**"
-      - "tests/**"
-      - "config/**"
-      - ".github/workflows/build-iso.yml"
-    branches: [rewrite/independent-linux-foundation]
-
 permissions:
   contents: read
 
 concurrency:
-  group: lumenos-fedora-iso-${{ github.ref }}
-  cancel-in-progress: false
+  group: lumenos-fedora-iso-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-fedora-preview:
