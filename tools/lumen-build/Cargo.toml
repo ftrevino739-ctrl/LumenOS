@@ -1,0 +1,10 @@
+[package]
+name = "lumen-build"
+version = "0.1.0"
+edition = "2021"
+description = "Rust build orchestrator and validation CLI for LumenOS images"
+license = "MIT"
+
+[[bin]]
+name = "lumen-build"
+path = "src/main.rs"
