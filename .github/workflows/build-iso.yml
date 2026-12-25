@@ -58,7 +58,11 @@ jobs:
               bash tests/validate-fedora-pipeline.sh
               cargo build --release --manifest-path tools/lumen-build/Cargo.toml
               cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- check
+              cargo test --release --manifest-path tools/lumen-build/Cargo.toml
               bash scripts/build-iso.sh
+              rpm_file=$(find .work/fedora-iso/rpm-output -maxdepth 1 -name '*.rpm' -print -quit)
+              test -n "$rpm_file"
+              cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- verify-rpm "$rpm_file"
               cargo run --release --manifest-path tools/lumen-build/Cargo.toml -- verify \
                 "LumenOS-45-x86_64.iso"
             '
@@ -71,6 +75,7 @@ jobs:
             LumenOS-45-x86_64.iso
             LumenOS-45-x86_64.iso.sha256
             LumenOS-45-x86_64.iso.volume.txt
+            .work/fedora-iso/rpm-output/*.rpm
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
