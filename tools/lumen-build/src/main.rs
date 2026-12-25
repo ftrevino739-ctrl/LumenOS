@@ -12,21 +12,39 @@ fn usage() {
 }
 
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
-    let status = Command::new(program).args(args).status()
+    let status = Command::new(program)
+        .args(args)
+        .status()
         .map_err(|e| format!("could not start {program}: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("{program} exited with {status}")) }
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{program} exited with {status}"))
+    }
 }
 
 fn check() -> Result<(), String> {
     for tool in [
-        "bash", "curl", "git", "ksflatten", "livemedia-creator", "xorriso",
-        "sha256sum", "cmake", "cpack", "createrepo_c", "rpm",
+        "bash",
+        "curl",
+        "git",
+        "ksflatten",
+        "livemedia-creator",
+        "xorriso",
+        "sha256sum",
+        "cmake",
+        "cpack",
+        "createrepo_c",
+        "rpm",
     ] {
         let found = Command::new("sh")
             .args(["-c", &format!("command -v {tool} >/dev/null 2>&1")])
-            .status().map_err(|e| e.to_string())?;
+            .status()
+            .map_err(|e| e.to_string())?;
         if !found.success() {
-            return Err(format!("missing required Fedora image/package tool: {tool}"));
+            return Err(format!(
+                "missing required Fedora image/package tool: {tool}"
+            ));
         }
     }
     println!("LumenOS Fedora ISO and RPM build dependencies: OK");
@@ -38,9 +56,17 @@ fn compose(output: Option<&String>) -> Result<(), String> {
     let script = Path::new(root).join("../../scripts/build-iso.sh");
     let mut command = Command::new("bash");
     command.arg(script);
-    if let Some(output) = output { command.env("OUTPUT_ISO", output); }
-    let status = command.status().map_err(|e| format!("failed to run Fedora compose: {e}"))?;
-    if status.success() { Ok(()) } else { Err(format!("compose exited with {status}")) }
+    if let Some(output) = output {
+        command.env("OUTPUT_ISO", output);
+    }
+    let status = command
+        .status()
+        .map_err(|e| format!("failed to run Fedora compose: {e}"))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("compose exited with {status}"))
+    }
 }
 
 fn verify_iso(image: &str) -> Result<(), String> {
@@ -57,8 +83,10 @@ fn verify_rpm(package: &str) -> Result<(), String> {
     }
     run("rpm", &["-qp", "--info", package])?;
     run("rpm", &["-qp", "--requires", package])?;
-    let query = Command::new("rpm").args(["-qp", "--qf", "%{NAME}", package])
-        .output().map_err(|e| format!("could not inspect RPM metadata: {e}"))?;
+    let query = Command::new("rpm")
+        .args(["-qp", "--qf", "%{NAME}", package])
+        .output()
+        .map_err(|e| format!("could not inspect RPM metadata: {e}"))?;
     if !query.status.success() {
         return Err("rpm could not read the package metadata".into());
     }
