@@ -23,6 +23,16 @@ for cmd in curl git ksflatten livemedia-creator xorriso sha256sum cmake cpack cr
 done
 [[ $EUID -eq 0 ]] || fail "Run inside the isolated Fedora build container as root."
 [[ -f "$ROOT/image/lumen-live.ks" ]] || fail "Missing image/lumen-live.ks"
+
+# Validate the release-specific upstream source before spending time building the desktop RPM.
+echo "Fetching the Fedora $FEDORA_RELEASE official KDE live kickstart..."
+if [[ ! -d "$KICKSTARTS/.git" ]]; then
+  git ls-remote --exit-code --heads "$KICKSTARTS_REPO" "refs/heads/f${FEDORA_RELEASE}" >/dev/null \
+    || fail "Fedora kickstart branch f${FEDORA_RELEASE} is unavailable at $KICKSTARTS_REPO."
+  git clone --depth 1 --branch "f${FEDORA_RELEASE}" "$KICKSTARTS_REPO" "$KICKSTARTS"
+fi
+FEDORA_KDE_KS="$KICKSTARTS/fedora-live-kde.ks"
+[[ -f "$FEDORA_KDE_KS" ]] || fail "Official Fedora KDE kickstart not found for release $FEDORA_RELEASE."
 mkdir -p "$WORK" "$RESULT" "$RPM_OUTPUT" "$LOCAL_REPO"
 [[ ! -e "$OUTPUT" ]] || fail "Refusing to overwrite existing output: $OUTPUT"
 
@@ -37,12 +47,6 @@ rpm -qp --info "$RPM_PACKAGE"
 install -m 0644 "$RPM_PACKAGE" "$LOCAL_REPO/"
 createrepo_c "$LOCAL_REPO"
 
-echo "Fetching the Fedora $FEDORA_RELEASE official KDE live kickstart..."
-if [[ ! -d "$KICKSTARTS/.git" ]]; then
-  git clone --depth 1 --branch "f${FEDORA_RELEASE}" "$KICKSTARTS_REPO" "$KICKSTARTS"
-fi
-FEDORA_KDE_KS="$KICKSTARTS/fedora-live-kde.ks"
-[[ -f "$FEDORA_KDE_KS" ]] || fail "Official Fedora KDE kickstart not found for release $FEDORA_RELEASE."
 sed "s|FEDORA_KDE_KICKSTART|$FEDORA_KDE_KS|" "$ROOT/image/lumen-live.ks" > "$WORK/lumen-compose.ks"
 ksflatten --config "$WORK/lumen-compose.ks" --output "$WORK/lumen-flat.ks"
 
