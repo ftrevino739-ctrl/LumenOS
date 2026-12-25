@@ -1,0 +1,25 @@
+# LumenOS Fedora 45 KDE package policy.
+# This is a reviewed package target list, not an exact Kickstart package group.
+# The official Fedora KDE live kickstart provides the desktop base.
+lumen-desktop
+# Keep this list for Lumen-owned package additions and later minimal-profile work.
+plasma-workspace
+plasma-desktop
+sddm
+dolphin
+konsole
+systemsettings
+plasma-discover
+NetworkManager
+firefox
+spectacle
+ark
+kdeconnect
+flatpak
+dnf5
+dnf5-plugins
+mesa-dri-drivers
+mesa-vulkan-drivers
+linux-firmware
+pipewire
+wireplumber

@@ -1,185 +1,80 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-BASE_URL="https://cdimage.ubuntu.com/cdimage/kubuntu/releases/26.04.1/release"
-ISO_NAME="kubuntu-26.04.1-desktop-amd64.iso"
+# Fedora 45 live KDE compose. Ubuntu/Kubuntu source ISOs are deliberately unsupported.
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+FEDORA_RELEASE="${FEDORA_RELEASE:-45}"
+ARCH="${ARCH:-x86_64}"
+WORK="${WORK_DIR:-$ROOT/.work/fedora-iso}"
+OUTPUT="${OUTPUT_ISO:-$ROOT/LumenOS-${FEDORA_RELEASE}-${ARCH}.iso}"
+BOOT_ISO_URL="${BOOT_ISO_URL:-https://download.fedoraproject.org/pub/fedora/linux/releases/${FEDORA_RELEASE}/Everything/${ARCH}/os/images/boot.iso}"
+BOOT_ISO="$WORK/boot.iso"
+RESULT="$WORK/result"
+KICKSTARTS="$WORK/fedora-kickstarts"
+KICKSTARTS_REPO="${KICKSTARTS_REPO:-https://forge.fedoraproject.org/releng/spin-kickstarts.git}"
+RPM_OUTPUT="$WORK/rpm-output"
+LOCAL_REPO="$WORK/local-repo"
 
-usage() {
-  echo "Usage: sudo $0 /path/to/${ISO_NAME} /path/to/lumen-desktop-0.2.0-Linux.deb /path/to/Lumen-26.04.1-amd64.iso"
-}
-
-if [[ "${EUID}" -ne 0 ]]; then
-  echo "Run this ISO builder with sudo; it uses a temporary chroot and loop mount." >&2
-  usage
-  exit 2
-fi
-if [[ "$#" -ne 3 ]]; then
-  usage
-  exit 2
-fi
-
-BASE_ISO="$(realpath "$1")"
-LUMEN_DEB="$(realpath "$2")"
-OUTPUT_ISO="$(realpath -m "$3")"
-OUTPUT_DIR="$(dirname "$OUTPUT_ISO")"
-
-[[ -f "$BASE_ISO" && -f "$LUMEN_DEB" ]] || {
-  echo "Input ISO or Lumen Debian package not found." >&2
-  exit 2
-}
-[[ ! -e "$OUTPUT_ISO" ]] || {
-  echo "Refusing to overwrite existing output: $OUTPUT_ISO" >&2
-  exit 2
-}
-[[ "$(basename "$BASE_ISO")" == "$ISO_NAME" ]] || {
-  echo "Expected the official Kubuntu 26.04.1 image named $ISO_NAME." >&2
-  exit 2
-}
-
-for command in curl sha256sum mount umount mountpoint unsquashfs mksquashfs xorriso chroot awk du df apt-get nproc realpath; do
-  command -v "$command" >/dev/null 2>&1 || {
-    echo "Missing required command: $command" >&2
-    exit 2
-  }
+fail() { echo "ERROR: $*" >&2; exit 1; }
+[[ "$FEDORA_RELEASE" == "45" ]] || fail "Only Fedora 45 is pinned in this prototype."
+[[ "$ARCH" == "x86_64" ]] || fail "Only x86_64 is supported."
+for cmd in curl git ksflatten livemedia-creator xorriso sha256sum cmake cpack createrepo_c; do
+  command -v "$cmd" >/dev/null 2>&1 || fail "Missing build dependency: $cmd"
 done
+[[ $EUID -eq 0 ]] || fail "Run inside the isolated Fedora build container as root."
+[[ -f "$ROOT/image/lumen-live.ks" ]] || fail "Missing image/lumen-live.ks"
 
-mkdir -p "$OUTPUT_DIR"
-AVAILABLE_KB="$(df -Pk "$OUTPUT_DIR" | awk 'NR==2 {print $4}')"
-if (( AVAILABLE_KB < 26214400 )); then
-  echo "At least 25 GiB of free space is required in $OUTPUT_DIR." >&2
-  exit 2
+# Validate the release-specific upstream source before spending time building the desktop RPM.
+echo "Fetching the Fedora $FEDORA_RELEASE official KDE live kickstart..."
+if [[ ! -d "$KICKSTARTS/.git" ]]; then
+  git ls-remote --exit-code --heads "$KICKSTARTS_REPO" "refs/heads/f${FEDORA_RELEASE}" >/dev/null \
+    || fail "Fedora kickstart branch f${FEDORA_RELEASE} is unavailable at $KICKSTARTS_REPO."
+  git clone --depth 1 --branch "f${FEDORA_RELEASE}" "$KICKSTARTS_REPO" "$KICKSTARTS"
 fi
+FEDORA_KDE_KS="$KICKSTARTS/fedora-live-kde.ks"
+[[ -f "$FEDORA_KDE_KS" ]] || fail "Official Fedora KDE kickstart not found for release $FEDORA_RELEASE."
+mkdir -p "$WORK" "$RESULT" "$RPM_OUTPUT" "$LOCAL_REPO"
+[[ ! -e "$OUTPUT" ]] || fail "Refusing to overwrite existing output: $OUTPUT"
 
-BUILD_OK=0
-WORK="$(mktemp -d "$OUTPUT_DIR/.lumen-iso.XXXXXX")"
-ISO_MOUNT="$WORK/iso"
-ROOTFS="$WORK/rootfs"
-mkdir -p "$ISO_MOUNT" "$ROOTFS"
+echo "Building Lumen Desktop as a native Fedora RPM..."
+cmake -S "$ROOT/desktop" -B "$WORK/desktop-build" \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$WORK/desktop-build" --parallel
+cpack --config "$WORK/desktop-build/CPackConfig.cmake" -G RPM -B "$RPM_OUTPUT"
+RPM_PACKAGE="$(find "$RPM_OUTPUT" -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+[[ -n "$RPM_PACKAGE" && -s "$RPM_PACKAGE" ]] || fail "CMake/CPack did not produce the Lumen Desktop RPM."
+rpm -qp --info "$RPM_PACKAGE"
+install -m 0644 "$RPM_PACKAGE" "$LOCAL_REPO/"
+createrepo_c "$LOCAL_REPO"
 
-cleanup() {
-  set +e
-  for target in "$ROOTFS/run" "$ROOTFS/sys" "$ROOTFS/proc" "$ROOTFS/dev/pts" "$ROOTFS/dev"; do
-    if mountpoint -q "$target"; then umount -lf "$target"; fi
-  done
-  if mountpoint -q "$ISO_MOUNT"; then umount "$ISO_MOUNT"; fi
-  if [[ "$BUILD_OK" -ne 1 ]]; then rm -f "$OUTPUT_ISO" "${OUTPUT_ISO}.sha256"; fi
-  rm -rf "$WORK"
-}
-trap cleanup EXIT INT TERM
+sed "s|FEDORA_KDE_KICKSTART|$FEDORA_KDE_KS|" "$ROOT/image/lumen-live.ks" > "$WORK/lumen-compose.ks"
+ksflatten --config "$WORK/lumen-compose.ks" --output "$WORK/lumen-flat.ks"
 
-echo "Verifying the official Kubuntu 26.04.1 ISO checksum..."
-curl -fsSL "$BASE_URL/SHA256SUMS" -o "$WORK/SHA256SUMS"
-EXPECTED_SHA="$(awk -v name="$ISO_NAME" '$2 == name || $2 == "*" name {print $1}' "$WORK/SHA256SUMS")"
-ACTUAL_SHA="$(sha256sum "$BASE_ISO" | awk '{print $1}')"
-[[ -n "$EXPECTED_SHA" && "$ACTUAL_SHA" == "$EXPECTED_SHA" ]] || {
-  echo "ISO checksum mismatch. Do not continue with an unverified base image." >&2
-  exit 1
-}
+# Make the freshly-built Lumen RPM available to Anaconda's package transaction.
+sed -i "/^%packages/i repo --name=lumenos-local --baseurl=file://$LOCAL_REPO --cost=1" "$WORK/lumen-flat.ks"
+sed -i "/^%packages/a lumen-desktop" "$WORK/lumen-flat.ks"
+grep -q '^repo --name=lumenos-local ' "$WORK/lumen-flat.ks" || fail "Local Lumen RPM repository was not added to Kickstart."
+grep -q '^lumen-desktop$' "$WORK/lumen-flat.ks" || fail "Lumen Desktop package was not added to Kickstart."
 
-echo "Mounting base image and extracting the live filesystem..."
-mount -o loop,ro "$BASE_ISO" "$ISO_MOUNT"
-[[ -f "$ISO_MOUNT/casper/filesystem.squashfs" && -f "$ISO_MOUNT/md5sum.txt" ]] || {
-  echo "The supplied image does not have the expected Kubuntu casper layout." >&2
-  exit 1
-}
-unsquashfs -no-progress -d "$ROOTFS" "$ISO_MOUNT/casper/filesystem.squashfs"
+echo "Downloading Fedora $FEDORA_RELEASE Everything boot media..."
+curl --fail --location --retry 5 --retry-all-errors "$BOOT_ISO_URL" --output "$BOOT_ISO"
+[[ -s "$BOOT_ISO" ]] || fail "Fedora boot ISO download is empty."
+sha256sum "$BOOT_ISO" | tee "$BOOT_ISO.sha256"
 
-echo "Preparing the chroot and installing the Lumen package..."
-install -d "$ROOTFS/tmp/lumen-build" "$ROOTFS/etc/skel/.config"
-install -m 0644 "$LUMEN_DEB" "$ROOTFS/tmp/lumen-build/lumen-desktop.deb"
-rm -f "$ROOTFS/etc/resolv.conf"
-cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
+echo "Composing LumenOS KDE live media with the Lumen Desktop RPM included..."
+livemedia-creator \
+  --make-iso --no-virt --iso="$BOOT_ISO" --ks="$WORK/lumen-flat.ks" \
+  --resultdir="$RESULT" --project="LumenOS" --releasever="$FEDORA_RELEASE" \
+  --volid="LUMENOS_${FEDORA_RELEASE}" --iso-only \
+  --iso-name="$(basename "$OUTPUT")"
 
-mount --bind /dev "$ROOTFS/dev"
-mount --bind /dev/pts "$ROOTFS/dev/pts"
-mount -t proc proc "$ROOTFS/proc"
-mount -t sysfs sysfs "$ROOTFS/sys"
-mount --bind /run "$ROOTFS/run"
+BUILT_ISO="$(find "$RESULT" -maxdepth 4 -type f -name '*.iso' -print -quit)"
+[[ -n "$BUILT_ISO" && -s "$BUILT_ISO" ]] || fail "livemedia-creator did not produce an ISO."
+install -D -m 0644 "$BUILT_ISO" "$OUTPUT"
+xorriso -indev "$OUTPUT" -report_el_torito plain >/dev/null
+xorriso -indev "$OUTPUT" -pvd_info 2>&1 | tee "$OUTPUT.volume.txt"
+grep -qi 'LUMENOS' "$OUTPUT.volume.txt" || fail "ISO volume label is not LUMENOS."
+sha256sum "$OUTPUT" | tee "$OUTPUT.sha256"
 
-# Remove the live installer medium from every APT source format.
-# Kubuntu may encode it as "deb cdrom:[...]" or as a deb822 "URIs: file:/cdrom".
-python3 - "$ROOTFS/etc/apt" <<'PY'
-import pathlib, sys
-root = pathlib.Path(sys.argv[1])
-needles = ("cdrom:", "file:/cdrom", "file:///cdrom")
-for path in root.rglob("*"):
-    if not path.is_file() or path.suffix not in (".list", ".sources") and path.name != "sources.list":
-        continue
-    try:
-        text = path.read_text()
-    except (UnicodeDecodeError, OSError):
-        continue
-    if path.suffix == ".sources":
-        blocks = []
-        for block in text.split("\\n\\n"):
-            if block.strip() and not any(n in block.lower() for n in needles):
-                blocks.append(block.strip())
-        updated = "\\n\\n".join(blocks) + ("\\n" if blocks else "")
-    else:
-        updated = "".join(line for line in text.splitlines(keepends=True)
-                          if not any(n in line.lower() for n in needles))
-    path.write_text(updated)
-PY
-if grep -RniE 'cdrom:|file:/cdrom|file:///cdrom' "$ROOTFS/etc/apt"; then
-  echo "A stale installer-medium APT source remains." >&2
-  exit 1
-fi
-chroot "$ROOTFS" apt-get update
-chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/lumen-build/lumen-desktop.deb
-chroot "$ROOTFS" apt-get clean
-
-cat > "$ROOTFS/etc/skel/.config/kdeglobals" <<'EOF'
-[General]
-ColorScheme=Lumen
-EOF
-cat > "$ROOTFS/etc/skel/.config/plasmarc" <<'EOF'
-[Theme]
-name=lumen
-EOF
-
-rm -f "$ROOTFS/tmp/lumen-build/lumen-desktop.deb"
-rm -rf "$ROOTFS/var/lib/apt/lists/"*
-
-for target in "$ROOTFS/run" "$ROOTFS/sys" "$ROOTFS/proc" "$ROOTFS/dev/pts" "$ROOTFS/dev"; do
-  umount "$target"
-done
-
-echo "Rebuilding the live filesystem..."
-du -sx --block-size=1 "$ROOTFS" | awk '{print $1}' > "$WORK/filesystem.size"
-mksquashfs "$ROOTFS" "$WORK/filesystem.squashfs" -comp xz -b 1M -noappend -processors "$(nproc)"
-# The rebuilt SquashFS is self-contained; remove the expanded tree before xorriso writes the ISO.
-rm -rf "$ROOTFS"
-
-awk '$2 != "./casper/filesystem.squashfs" && $2 != "./casper/filesystem.size" {print}' "$ISO_MOUNT/md5sum.txt" > "$WORK/md5sum.txt"
-(
-  cd "$WORK"
-  md5sum filesystem.squashfs | sed 's|  filesystem.squashfs|  ./casper/filesystem.squashfs|'
-  md5sum filesystem.size | sed 's|  filesystem.size|  ./casper/filesystem.size|'
-) >> "$WORK/md5sum.txt"
-
-echo "Rebuilding the bootable ISO while preserving the original UEFI/BIOS boot entries..."
-xorriso \
-  -indev "$BASE_ISO" \
-  -outdev "$OUTPUT_ISO" \
-  -map "$WORK/filesystem.squashfs" /casper/filesystem.squashfs \
-  -map "$WORK/filesystem.size" /casper/filesystem.size \
-  -map "$WORK/md5sum.txt" /md5sum.txt \
-  -volid LUMEN_26_04_1 \
-  -boot_image any replay \
-  -compliance no_emul_toc \
-  -padding included \
-  -commit
-
-[[ -s "$OUTPUT_ISO" ]] || {
-  echo "ISO creation failed." >&2
-  exit 1
-}
-xorriso -indev "$OUTPUT_ISO" -report_el_torito plain >/dev/null
-sha256sum "$OUTPUT_ISO" > "${OUTPUT_ISO}.sha256"
-BUILD_OK=1
-
-echo
-echo "Lumen ISO created: $OUTPUT_ISO"
-echo "Checksum: ${OUTPUT_ISO}.sha256"
-echo "This is a community remix based on Kubuntu 26.04.1; it is not signed by Ubuntu."
-echo "Test it in a disposable UEFI virtual machine before writing USB media or installing."
+echo "Created $OUTPUT"
+echo "The ISO includes a Lumen Desktop RPM. It is a Fedora-derived preview, not yet a from-scratch Lumen base."

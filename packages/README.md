@@ -1,0 +1,1 @@
+packages: scaffold native package and repository area
