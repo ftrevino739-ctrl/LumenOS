@@ -1,50 +1,40 @@
 # LumenOS
 
-**A Fedora-based Linux distribution project with a KDE Plasma 6 desktop and a Liquid Glass identity.**
+**Fedora-based Linux distribution project with KDE Plasma 6 and a restrained black-and-gold Liquid Glass identity.**
 
-LumenOS is transitioning away from its original Kubuntu remaster. The current image pipeline is being rebuilt around Fedora's maintained KIWI image descriptions and the official `KDE-Desktop-Live` profile. This removes the Kubuntu/Ubuntu image as the source of the new preview.
+LumenOS is moving away from its original Kubuntu remaster. The active preview builder now targets Fedora's maintained KIWI image definitions and its official `KDE-Desktop-Live` profile. No Ubuntu or Kubuntu ISO is used as the source image.
 
-> **Important status:** the Fedora-based KIWI compose pipeline is under active development. The preview is a Fedora-derived distribution build, not yet a fully independent Linux base. A from-scratch Lumen toolchain, root filesystem, package repositories and installer are future milestones. Do not install an unverified image on a physical disk.
+> **Current scope:** this is a Fedora-derived LumenOS preview, not an independent Linux base. The native Lumen desktop RPM and the image-composition pipeline are being integrated. A separately maintained base system, repositories, signing policy and installer are later milestones. Do not install an unverified image on physical hardware.
 
-## Product identity
+## Product direction
 
 - KDE Plasma 6 and Qt 6/QML.
-- Liquid Glass surfaces: near-black backgrounds, restrained warm-gold accents, subtle translucency and readable contrast.
-- AMDGPU + Mesa support through the Fedora kernel/userspace stack.
-- Flatpak as the preferred GUI app delivery route.
-- x86_64 UEFI as the first target.
+- Near-black surfaces, restrained warm-gold accents and readable translucency.
+- Fedora kernel, AMDGPU/Mesa, networking and audio stack during the preview phase.
+- Flatpak as the preferred GUI application delivery route.
+- x86_64 UEFI as the initial target.
 
-The existing desktop and theme assets under `desktop/` and `config/` are being preserved and will be packaged for the Fedora base after the image compose is validated.
+## Fedora 45 preview image
 
-## Fedora-based ISO
+The builder:
 
-The new build uses:
+1. Clones Fedora's official `releng/kiwi-descriptions` repository at the `f45` branch.
+2. Uses the `KDE-Desktop-Live` profile from `Fedora.kiwi`.
+3. Builds the Lumen desktop as an RPM and creates a local RPM-MD repository.
+4. Adds that repository and `lumen-desktop` to the KIWI image build.
+5. Renames the KIWI image to LumenOS, checks the El Torito boot catalog and volume ID, and writes a SHA-256 checksum.
 
-- Fedora 45 KIWI image descriptions.
-- Fedora's official KDE live Kickstart from the matching `f45` branch.
-- Lorax `livemedia-creator` to compose a new LumenOS image.
-- A LumenOS release identity and volume label in the generated image.
-- SHA-256 output and an El Torito boot-image inspection.
-
-The old Kubuntu remaster pipeline is no longer the intended ISO builder. The current compose is still a Fedora-derived preview: using Fedora packages and Fedora's kernel/userspace means LumenOS has not yet become an independently maintained base.
-
-### Build in CI
-
-Open the repository's GitHub Actions and run **Build LumenOS Fedora preview ISO** on the migration branch. A successful run publishes:
-
-- `LumenOS-45-x86_64.iso`
-- `LumenOS-45-x86_64.iso.sha256`
-- ISO volume/boot metadata
-
-Builds run in an isolated Fedora 45 Podman container on GitHub-hosted infrastructure. No commands in this workflow repartition or write to a developer's physical disks.
+The build is not considered complete until the generated ISO passes the CI checks and boots in a disposable UEFI QEMU virtual machine. A successful ISO compose alone does not prove the Plasma live session is working.
 
 ### Build locally on Fedora 45
 
-Install the build dependencies in a disposable Fedora 45 build environment:
+Use a disposable Fedora 45 build environment:
 
 ```bash
-sudo dnf install lorax lorax-lmc-novirt pykickstart anaconda-tui livecd-tools \
-  xorriso squashfs-tools qemu-img qemu-system-x86-core python3 rust cargo curl git
+sudo dnf install kiwi kiwi-systemdeps kiwi-systemdeps-iso-media distribution-gpg-keys \
+  xorriso squashfs-tools qemu-img python3 rust cargo git cmake gcc-c++ \
+  qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtquickcontrols2-devel \
+  rpm-build createrepo_c
 ```
 
 Then run:
@@ -55,45 +45,30 @@ sudo bash scripts/build-iso.sh
 cargo run --manifest-path tools/lumen-build/Cargo.toml -- verify LumenOS-45-x86_64.iso
 ```
 
-The compose script is pinned to Fedora 45 and x86_64. Review the upstream Fedora release and KIWI description branch before changing either pin.
+The release and architecture are pinned to Fedora 45 and x86_64. Review the official Fedora KIWI branch before changing the release pin.
 
 ## Rust in LumenOS
 
-Rust is the preferred language for new LumenOS-owned orchestration tools, system utilities, image validation and future package/store frontends where it is a good fit.
-
-The entire OS cannot realistically or usefully be rewritten in Rust:
-- The Linux kernel is upstream Linux (mostly C).
-- KDE Plasma and Qt are established C++/Qt technologies.
-- Drivers, Mesa, firmware and many core Linux interfaces already use mature C/C++ ecosystems.
-
-The plan is to build a Rust-native Lumen tool layer around these stable foundations, not replace working upstream components without a technical reason.
+Rust is preferred for new Lumen-owned orchestration tools, image verification, diagnostics and future system utilities where it is a good fit. The Linux kernel remains upstream Linux; KDE Plasma and Qt remain on their mature C++/Qt stack. Rust is a tool for the Lumen layer, not a reason to rewrite working upstream components.
 
 ## Repository map
 
-- `desktop/` — Qt Quick desktop companion.
-- `config/` — Liquid Glass Plasma theme, colors, wallpaper and icons.
-- `image/` — image-specific configuration for the Fedora KIWI compose.
-- `scripts/build-iso.sh` — Fedora 45 ISO compose entry point; no Kubuntu input.
-- `tools/lumen-build/` — Rust CLI for build checks, compose orchestration and ISO verification.
-- `toolchain/`, `system/`, `kernel/`, `packages/`, `installer/` — future independent-base workspaces.
-- `docs/` — architecture, roadmap, compatibility and safety decisions.
+- `desktop/` — Qt Quick desktop companion and Liquid Glass assets.
+- `config/` — Plasma colors, theme, wallpaper and icons.
+- `scripts/build-iso.sh` — Fedora KIWI compose entry point.
+- `tools/lumen-build/` — Rust build/check/verification CLI.
+- `config/packages/fedora45.txt` — Fedora package target list.
+- `toolchain/`, `system/`, `kernel/`, `packages/`, `installer/` — planned independent-base work.
 
-## Migration roadmap
+## Validation gates
 
-1. Build and validate the Fedora 45 preview ISO in CI.
-2. Boot it in a disposable UEFI QEMU VM and verify that its OS identity, KDE session, network and boot path are LumenOS-branded.
-3. Package the existing black-and-gold Liquid Glass assets for Fedora.
-4. Define Lumen-owned RPM packaging, repositories, signing and update policy.
-5. Replace more upstream defaults with Lumen-maintained components gradually.
-6. Decide whether and when to bootstrap a fully independent root filesystem from pinned sources.
+1. CI builds the Fedora 45 ISO and verifies its boot metadata and checksum.
+2. QEMU boots the ISO through UEFI.
+3. The live KDE session starts and the Lumen desktop package is present.
+4. Lumen identity, theme, network, graphics and audio are checked.
+5. A disposable virtual disk install, reboot, update and recovery test pass before the image is called installable.
 
-## Safety and release policy
-
-- Keep migration work on `rewrite/independent-linux-foundation`; do not replace `main` before review.
-- Test all early images in disposable QEMU virtual machines.
-- Never choose a destructive install or partitioning path on a computer with important data.
-- An image is not considered installable until UEFI boot, installation to a disposable virtual disk, reboot, networking, updates and recovery tests pass.
-- Publish checksums and build logs with every preview.
+All migration work remains on `rewrite/independent-linux-foundation` until reviewed. No early validation step writes to a developer's physical disk.
 
 ## License
 
