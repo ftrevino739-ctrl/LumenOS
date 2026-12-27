@@ -2,9 +2,9 @@
 
 **A Fedora-based Linux distribution project with a KDE Plasma 6 desktop and a Liquid Glass identity.**
 
-LumenOS is transitioning away from its original Kubuntu remaster. The current image pipeline is being rebuilt around Fedora's maintained KDE live kickstart and Fedora's Lorax `livemedia-creator`. This removes the Kubuntu/Ubuntu image as the source of the new preview.
+LumenOS is transitioning away from its original Kubuntu remaster. The current image pipeline is being rebuilt around Fedora's maintained KIWI image descriptions and the official `KDE-Desktop-Live` profile. This removes the Kubuntu/Ubuntu image as the source of the new preview.
 
-> **Important status:** the Fedora-based compose pipeline and Kickstart are under active development. The preview is a Fedora-derived distribution build, not yet a fully independent Linux base. A from-scratch Lumen toolchain, root filesystem, package repositories and installer are future milestones. Do not install an unverified image on a physical disk.
+> **Important status:** the Fedora-based KIWI compose pipeline are under active development. The preview is a Fedora-derived distribution build, not yet a fully independent Linux base. A from-scratch Lumen toolchain, root filesystem, package repositories and installer are future milestones. Do not install an unverified image on a physical disk.
 
 ## Product identity
 
@@ -20,7 +20,7 @@ The existing desktop and theme assets under `desktop/` and `config/` are being p
 
 The new build uses:
 
-- Fedora 45 Everything boot media.
+- Fedora 45 KIWI image descriptions.
 - Fedora's official KDE live Kickstart from the matching `f45` branch.
 - Lorax `livemedia-creator` to compose a new LumenOS image.
 - A LumenOS release identity and volume label in the generated image.
@@ -55,7 +55,7 @@ sudo bash scripts/build-iso.sh
 cargo run --manifest-path tools/lumen-build/Cargo.toml -- verify LumenOS-45-x86_64.iso
 ```
 
-The compose script is pinned to Fedora 45 and x86_64. Review the upstream Fedora release and kickstart branch before changing either pin.
+The compose script is pinned to Fedora 45 and x86_64. Review the upstream Fedora release and KIWI description branch before changing either pin.
 
 ## Rust in LumenOS
 
@@ -72,7 +72,7 @@ The plan is to build a Rust-native Lumen tool layer around these stable foundati
 
 - `desktop/` — Qt Quick desktop companion.
 - `config/` — Liquid Glass Plasma theme, colors, wallpaper and icons.
-- `image/lumen-live.ks` — LumenOS customization layered on Fedora's official KDE live Kickstart.
+- `image/` — image-specific configuration for the Fedora KIWI compose.
 - `scripts/build-iso.sh` — Fedora 45 ISO compose entry point; no Kubuntu input.
 - `tools/lumen-build/` — Rust CLI for build checks, compose orchestration and ISO verification.
 - `toolchain/`, `system/`, `kernel/`, `packages/`, `installer/` — future independent-base workspaces.
