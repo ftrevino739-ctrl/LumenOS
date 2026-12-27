@@ -10,7 +10,7 @@ WORK="${WORK_DIR:-$ROOT/.work/fedora-iso}"
 OUTPUT="${OUTPUT_ISO:-$ROOT/LumenOS-${FEDORA_RELEASE}-${ARCH}.iso}"
 KIWI_REPO="${KIWI_REPO:-https://forge.fedoraproject.org/releng/kiwi-descriptions.git}"
 KIWI_SRC="$WORK/kiwi-descriptions"
-KIWI_FILE="$WORK/Fedora.kiwi"
+KIWI_FILE="$KIWI_SRC/Fedora.kiwi"
 RESULT="$WORK/result"
 RPM_OUTPUT="$WORK/rpm-output"
 LOCAL_REPO="$WORK/local-repo"
@@ -53,7 +53,6 @@ createrepo_c "$LOCAL_REPO"
 
 # Keep the official Fedora package graph and profiles, but give the composed image
 # a LumenOS product identity. The local repo is added only for this image build.
-cp "$KIWI_SRC/Fedora.kiwi" "$KIWI_FILE"
 if ! sed -i '0,/name="[^"]*"/s//name="LumenOS"/' "$KIWI_FILE"; then
   fail "Could not set the KIWI image name."
 fi
