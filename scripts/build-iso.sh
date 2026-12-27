@@ -18,7 +18,7 @@ LOCAL_REPO="$WORK/local-repo"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 [[ "$FEDORA_RELEASE" == "45" ]] || fail "Only Fedora 45 is pinned in this prototype."
 [[ "$ARCH" == "x86_64" ]] || fail "Only x86_64 is supported."
-for cmd in curl git kiwi-ng xorriso sha256sum cmake cpack createrepo_c rpm; do
+for cmd in git kiwi-ng xorriso sha256sum cmake cpack createrepo_c rpm; do
   command -v "$cmd" >/dev/null 2>&1 || fail "Missing build dependency: $cmd"
 done
 [[ $EUID -eq 0 ]] || fail "Run inside the isolated Fedora build container as root."
@@ -54,7 +54,7 @@ createrepo_c "$LOCAL_REPO"
 # Keep the official Fedora package graph and profiles, but give the composed image
 # a LumenOS product identity. The local repo is added only for this image build.
 cp "$KIWI_SRC/Fedora.kiwi" "$KIWI_FILE"
-if ! sed -i 's/name="Fedora"/name="LumenOS"/' "$KIWI_FILE"; then
+if ! sed -i -E 's/(<image[^>]*name=")[^"]+(")/\\1LumenOS\\2/' "$KIWI_FILE"; then
   fail "Could not set the KIWI image name."
 fi
 grep -q 'name="LumenOS"' "$KIWI_FILE" || fail "KIWI image identity was not changed to LumenOS."
