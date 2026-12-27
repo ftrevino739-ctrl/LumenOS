@@ -54,7 +54,7 @@ createrepo_c "$LOCAL_REPO"
 # Keep the official Fedora package graph and profiles, but give the composed image
 # a LumenOS product identity. The local repo is added only for this image build.
 cp "$KIWI_SRC/Fedora.kiwi" "$KIWI_FILE"
-if ! sed -i -E 's/(<image[^>]*name=")[^"]+(")/\\1LumenOS\\2/' "$KIWI_FILE"; then
+if ! sed -i '0,/name="[^"]*"/s//name="LumenOS"/' "$KIWI_FILE"; then
   fail "Could not set the KIWI image name."
 fi
 grep -q 'name="LumenOS"' "$KIWI_FILE" || fail "KIWI image identity was not changed to LumenOS."
@@ -67,8 +67,7 @@ echo "Composing Fedora ${FEDORA_RELEASE} KDE Live as LumenOS..."
   --image-profile=KDE-Desktop-Live \
   --image-release="$FEDORA_RELEASE" \
   --output-dir="$RESULT" -- \
-  --add-repo="file://$LOCAL_REPO,rpm-md,lumenos-local" \
-  --add-package=lumen-desktop
+  "--add-repo=file://$LOCAL_REPO,rpm-md,lumenos-local --add-package=lumen-desktop"
 
 BUILT_ISO="$(find "$RESULT" -maxdepth 6 -type f -name '*.iso' -print -quit)"
 [[ -n "$BUILT_ISO" && -s "$BUILT_ISO" ]] || fail "Fedora KIWI did not produce a bootable ISO."
