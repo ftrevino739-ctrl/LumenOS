@@ -4,7 +4,7 @@
 
 LumenOS is transitioning away from its original Kubuntu remaster. The current image pipeline is being rebuilt around Fedora's maintained KIWI image descriptions and the official `KDE-Desktop-Live` profile. This removes the Kubuntu/Ubuntu image as the source of the new preview.
 
-> **Important status:** the Fedora-based KIWI compose pipeline are under active development. The preview is a Fedora-derived distribution build, not yet a fully independent Linux base. A from-scratch Lumen toolchain, root filesystem, package repositories and installer are future milestones. Do not install an unverified image on a physical disk.
+> **Important status:** the Fedora-based KIWI compose pipeline is under active development. The preview is a Fedora-derived distribution build, not yet a fully independent Linux base. A from-scratch Lumen toolchain, root filesystem, package repositories and installer are future milestones. Do not install an unverified image on a physical disk.
 
 ## Product identity
 
