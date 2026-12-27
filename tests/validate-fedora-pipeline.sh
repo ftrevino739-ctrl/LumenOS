@@ -8,6 +8,8 @@ grep -q 'FEDORA_RELEASE:-45' scripts/build-iso.sh
 grep -q 'kiwi-descriptions.git' scripts/build-iso.sh
 grep -q 'KDE-Desktop-Live' scripts/build-iso.sh
 grep -q 'kiwi-build' scripts/build-iso.sh
+grep -q 'add-package=lumen-desktop' scripts/build-iso.sh
+grep -q 'add-repo=file://' scripts/build-iso.sh
 grep -q 'name="LumenOS"' scripts/build-iso.sh
 grep -q 'CPACK_RPM_PACKAGE_REQUIRES' desktop/CMakeLists.txt
 grep -q 'lumen-desktop' config/packages/fedora45.txt
