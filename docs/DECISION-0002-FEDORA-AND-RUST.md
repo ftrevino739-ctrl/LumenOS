@@ -4,11 +4,11 @@
 
 ## Fedora as the upstream foundation
 
-The Kubuntu-based remaster is no longer the active ISO direction. LumenOS will use Fedora KDE as its initial upstream foundation because it gives the project a coherent RPM/DNF ecosystem, a maintained KDE spin, and Fedora's native Kickstart/Lorax image-composition tools.
+The Kubuntu-based remaster is no longer the active ISO direction. LumenOS will use Fedora KDE as its initial upstream foundation because it gives the project a coherent RPM/DNF ecosystem, the maintained KDE Desktop Live profile, and Fedora's current KIWI image-composition workflow.
 
 This is a practical starting point, not a claim that a Fedora respin is already an independent distribution. The first preview remains Fedora-derived. LumenOS becomes more independent as it owns its release engineering, package recipes, repositories, signing keys, defaults, kernel configuration, desktop integration and update policy.
 
-We will keep the Fedora base lean by starting from the official KDE live kickstart and removing optional applications/services deliberately. Fedora is not automatically lighter than Kubuntu; actual idle RAM, image size and boot performance must be measured in QEMU.
+We will keep the Fedora base lean by starting from the official KDE Desktop Live KIWI profile and removing optional applications/services deliberately. Fedora is not automatically lighter than Kubuntu; actual idle RAM, image size and boot performance must be measured in QEMU.
 
 ## Native package system
 
@@ -30,7 +30,7 @@ Do not rewrite upstream components just to maximize Rust usage:
 - Mesa, drivers, firmware and other mature system components remain upstream.
 - Shell/Python are acceptable for build glue where they are simpler and already required by Fedora tooling.
 
-The Rust CLI in `tools/lumen-build` is the first concrete Rust-owned project tool. It does not constitute a Rust kernel or Rust-only operating system.
+The Rust CLI in `tools/lumen-build` is the first concrete Rust-owned project tool. Its environment check now targets KIWI NG rather than the retired Lorax/Kickstart path. It does not constitute a Rust kernel or Rust-only operating system.
 
 ## Exit criteria for the Fedora preview phase
 
