@@ -3,7 +3,7 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 fn usage() {
-    eprintln!("lumen-build 0.2.0");
+    eprintln!("lumen-build 0.3.0");
     eprintln!("Usage:");
     eprintln!("  lumen-build check");
     eprintln!("  lumen-build compose-fedora [output.iso]");
@@ -26,10 +26,8 @@ fn run(program: &str, args: &[&str]) -> Result<(), String> {
 fn check() -> Result<(), String> {
     for tool in [
         "bash",
-        "curl",
         "git",
-        "ksflatten",
-        "livemedia-creator",
+        "kiwi-ng",
         "xorriso",
         "sha256sum",
         "cmake",
@@ -47,7 +45,7 @@ fn check() -> Result<(), String> {
             ));
         }
     }
-    println!("LumenOS Fedora ISO and RPM build dependencies: OK");
+    println!("LumenOS Fedora KIWI ISO and RPM build dependencies: OK");
     Ok(())
 }
 
