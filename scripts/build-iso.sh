@@ -36,7 +36,7 @@ else
   git -C "$KIWI_SRC" checkout -B "f${FEDORA_RELEASE}" FETCH_HEAD
 fi
 [[ -f "$KIWI_SRC/Fedora.kiwi" ]] || fail "Fedora.kiwi description is missing."
-grep -q 'KDE-Desktop-Live' "$KIWI_SRC/VARIANTS.md" || fail "Fedora KDE Live profile is not declared by the upstream descriptions."
+grep -R -q --exclude-dir=.git 'KDE-Desktop-Live' "$KIWI_SRC" || fail "Fedora KDE Live profile is not declared by the upstream descriptions."
 
 # Build Lumen's own desktop RPM and publish it to a local RPM-MD repository.
 echo "Building Lumen Desktop as a native Fedora RPM..."
