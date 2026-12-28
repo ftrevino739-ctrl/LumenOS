@@ -35,7 +35,6 @@ else
   git -C "$KIWI_SRC" fetch --depth 1 origin "f${FEDORA_RELEASE}"
   git -C "$KIWI_SRC" checkout -B "f${FEDORA_RELEASE}" FETCH_HEAD
 fi
-[[ -x "$KIWI_SRC/kiwi-build" ]] || fail "Fedora KIWI build wrapper is missing."
 [[ -f "$KIWI_SRC/Fedora.kiwi" ]] || fail "Fedora.kiwi description is missing."
 grep -q 'KDE-Desktop-Live' "$KIWI_SRC/VARIANTS.md" || fail "Fedora KDE Live profile is not declared by the upstream descriptions."
 
