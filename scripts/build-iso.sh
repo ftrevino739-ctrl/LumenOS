@@ -59,11 +59,12 @@ fi
 grep -q 'name="LumenOS"' "$KIWI_FILE" || fail "KIWI image identity was not changed to LumenOS."
 
 echo "Composing Fedora ${FEDORA_RELEASE} KDE Live as LumenOS..."
-kiwi-ng --color-output=never system build \
+kiwi-ng --type iso \
+  --profile KDE-Desktop-Live \
+  --kiwi-file "$KIWI_FILE" \
+  system build \
   --description "$KIWI_SRC" \
   --target-dir "$RESULT" \
-  --profile KDE-Desktop-Live \
-  --set-container-derived-from docker.io/library/fedora:45 \
   --add-repo "file://$LOCAL_REPO,rpm-md,lumenos-local" \
   --add-package lumen-desktop
 
