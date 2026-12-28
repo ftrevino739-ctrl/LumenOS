@@ -65,7 +65,8 @@ kiwi-ng --type iso \
   --description "$KIWI_SRC" \
   --target-dir "$RESULT" \
   --add-repo "file://$LOCAL_REPO,rpm-md,lumenos-local" \
-  --add-package lumen-desktop
+  --add-package lumen-desktop \
+  --set-type-attr volid=LUMENOS
 
 BUILT_ISO="$(find "$RESULT" -maxdepth 6 -type f -name '*.iso' -print -quit)"
 [[ -n "$BUILT_ISO" && -s "$BUILT_ISO" ]] || fail "Fedora KIWI did not produce a bootable ISO."
