@@ -59,14 +59,13 @@ fi
 grep -q 'name="LumenOS"' "$KIWI_FILE" || fail "KIWI image identity was not changed to LumenOS."
 
 echo "Composing Fedora ${FEDORA_RELEASE} KDE Live as LumenOS..."
-"$KIWI_SRC/kiwi-build" \
-  --kiwi-description-dir="$KIWI_SRC" \
-  --kiwi-file="$KIWI_FILE" \
-  --image-type=iso \
-  --image-profile=KDE-Desktop-Live \
-  --image-release="$FEDORA_RELEASE" \
-  --output-dir="$RESULT" -- \
-  "--add-repo=file://$LOCAL_REPO,rpm-md,lumenos-local --add-package=lumen-desktop"
+kiwi-ng --color-output=never system build \
+  --description "$KIWI_SRC" \
+  --target-dir "$RESULT" \
+  --profile KDE-Desktop-Live \
+  --set-container-derived-from docker.io/library/fedora:45 \
+  --add-repo "file://$LOCAL_REPO,rpm-md,lumenos-local" \
+  --add-package lumen-desktop
 
 BUILT_ISO="$(find "$RESULT" -maxdepth 6 -type f -name '*.iso' -print -quit)"
 [[ -n "$BUILT_ISO" && -s "$BUILT_ISO" ]] || fail "Fedora KIWI did not produce a bootable ISO."
