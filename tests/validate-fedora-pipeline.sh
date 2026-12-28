@@ -11,6 +11,7 @@ grep -q 'kiwi-ng --type iso' scripts/build-iso.sh
 grep -q 'system build' scripts/build-iso.sh
 grep -q -- '--add-package lumen-desktop' scripts/build-iso.sh
 grep -q -- '--add-repo "file://' scripts/build-iso.sh
+grep -q -- '--set-type-attr volid=LUMENOS' scripts/build-iso.sh
 grep -q 'name="LumenOS"' scripts/build-iso.sh
 grep -q 'CPACK_RPM_PACKAGE_REQUIRES' desktop/CMakeLists.txt
 grep -q 'lumen-desktop' config/packages/fedora45.txt
