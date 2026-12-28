@@ -3,7 +3,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, rewrite/independent-linux-foundation]
   workflow_dispatch:
 permissions:
   contents: read
@@ -56,5 +56,37 @@ jobs:
         with:
           name: lumen-desktop-deb
           path: lumen-desktop-*.deb
+          if-no-files-found: error
+          retention-days: 30
+
+  build-rpm:
+    runs-on: ubuntu-24.04
+    container: fedora:45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Fedora Qt and RPM build dependencies
+        run: |
+          dnf -y install gcc-c++ cmake ninja-build pkgconf-pkg-config \
+            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-qtquickcontrols2-devel \
+            rpm-build
+      - name: Configure and build Lumen Desktop
+        run: |
+          cmake -S desktop -B build-rpm -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build-rpm --parallel
+      - name: Build and inspect native RPM
+        run: |
+          cpack --config build-rpm/CPackConfig.cmake -G RPM -B rpm-output
+          rpm_file="$(find rpm-output -maxdepth 1 -name '*.rpm' -print -quit)"
+          test -n "$rpm_file"
+          rpm -qp --info "$rpm_file"
+          rpm -qp --requires "$rpm_file"
+          rpm -qpl "$rpm_file" | grep -q '/share/color-schemes/Lumen.colors'
+          rpm -qpl "$rpm_file" | grep -q '/share/plasma/desktoptheme/lumen/metadata.json'
+      - name: Upload native Fedora RPM
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumen-desktop-fedora-rpm
+          path: rpm-output/*.rpm
           if-no-files-found: error
           retention-days: 30

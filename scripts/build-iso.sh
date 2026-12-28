@@ -1,185 +1,80 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-BASE_URL="https://cdimage.ubuntu.com/cdimage/kubuntu/releases/26.04.1/release"
-ISO_NAME="kubuntu-26.04.1-desktop-amd64.iso"
+# Fedora 45 KDE Live image composed with Fedora's current KIWI descriptions.
+# The former spin-kickstarts/Lorax path is historical and is intentionally not used.
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+FEDORA_RELEASE="${FEDORA_RELEASE:-45}"
+ARCH="${ARCH:-x86_64}"
+WORK="${WORK_DIR:-$ROOT/.work/fedora-iso}"
+OUTPUT="${OUTPUT_ISO:-$ROOT/LumenOS-${FEDORA_RELEASE}-${ARCH}.iso}"
+KIWI_REPO="${KIWI_REPO:-https://forge.fedoraproject.org/releng/kiwi-descriptions.git}"
+KIWI_SRC="$WORK/kiwi-descriptions"
+KIWI_FILE="$KIWI_SRC/Fedora.kiwi"
+RESULT="$WORK/result"
+RPM_OUTPUT="$WORK/rpm-output"
+LOCAL_REPO="$WORK/local-repo"
 
-usage() {
-  echo "Usage: sudo $0 /path/to/${ISO_NAME} /path/to/lumen-desktop-0.2.0-Linux.deb /path/to/Lumen-26.04.1-amd64.iso"
-}
-
-if [[ "${EUID}" -ne 0 ]]; then
-  echo "Run this ISO builder with sudo; it uses a temporary chroot and loop mount." >&2
-  usage
-  exit 2
-fi
-if [[ "$#" -ne 3 ]]; then
-  usage
-  exit 2
-fi
-
-BASE_ISO="$(realpath "$1")"
-LUMEN_DEB="$(realpath "$2")"
-OUTPUT_ISO="$(realpath -m "$3")"
-OUTPUT_DIR="$(dirname "$OUTPUT_ISO")"
-
-[[ -f "$BASE_ISO" && -f "$LUMEN_DEB" ]] || {
-  echo "Input ISO or Lumen Debian package not found." >&2
-  exit 2
-}
-[[ ! -e "$OUTPUT_ISO" ]] || {
-  echo "Refusing to overwrite existing output: $OUTPUT_ISO" >&2
-  exit 2
-}
-[[ "$(basename "$BASE_ISO")" == "$ISO_NAME" ]] || {
-  echo "Expected the official Kubuntu 26.04.1 image named $ISO_NAME." >&2
-  exit 2
-}
-
-for command in curl sha256sum mount umount mountpoint unsquashfs mksquashfs xorriso chroot awk du df apt-get nproc realpath; do
-  command -v "$command" >/dev/null 2>&1 || {
-    echo "Missing required command: $command" >&2
-    exit 2
-  }
+fail() { echo "ERROR: $*" >&2; exit 1; }
+[[ "$FEDORA_RELEASE" == "45" ]] || fail "Only Fedora 45 is pinned in this prototype."
+[[ "$ARCH" == "x86_64" ]] || fail "Only x86_64 is supported."
+for cmd in git kiwi-ng xorriso sha256sum cmake cpack createrepo_c rpm; do
+  command -v "$cmd" >/dev/null 2>&1 || fail "Missing build dependency: $cmd"
 done
+[[ $EUID -eq 0 ]] || fail "Run inside the isolated Fedora build container as root."
+[[ ! -e "$OUTPUT" ]] || fail "Refusing to overwrite existing output: $OUTPUT"
+mkdir -p "$WORK" "$RESULT" "$RPM_OUTPUT" "$LOCAL_REPO"
 
-mkdir -p "$OUTPUT_DIR"
-AVAILABLE_KB="$(df -Pk "$OUTPUT_DIR" | awk 'NR==2 {print $4}')"
-if (( AVAILABLE_KB < 26214400 )); then
-  echo "At least 25 GiB of free space is required in $OUTPUT_DIR." >&2
-  exit 2
+# Resolve the current Fedora image-definition branch before doing expensive work.
+echo "Checking Fedora KIWI descriptions branch f${FEDORA_RELEASE}..."
+git ls-remote --exit-code --heads "$KIWI_REPO" "refs/heads/f${FEDORA_RELEASE}" >/dev/null \
+  || fail "Fedora KIWI descriptions branch f${FEDORA_RELEASE} is unavailable at $KIWI_REPO."
+if [[ ! -d "$KIWI_SRC/.git" ]]; then
+  git clone --depth 1 --branch "f${FEDORA_RELEASE}" "$KIWI_REPO" "$KIWI_SRC"
+else
+  git -C "$KIWI_SRC" fetch --depth 1 origin "f${FEDORA_RELEASE}"
+  git -C "$KIWI_SRC" checkout -B "f${FEDORA_RELEASE}" FETCH_HEAD
 fi
+[[ -f "$KIWI_SRC/Fedora.kiwi" ]] || fail "Fedora.kiwi description is missing."
+grep -R -q --exclude-dir=.git 'KDE-Desktop-Live' "$KIWI_SRC" || fail "Fedora KDE Live profile is not declared by the upstream descriptions."
 
-BUILD_OK=0
-WORK="$(mktemp -d "$OUTPUT_DIR/.lumen-iso.XXXXXX")"
-ISO_MOUNT="$WORK/iso"
-ROOTFS="$WORK/rootfs"
-mkdir -p "$ISO_MOUNT" "$ROOTFS"
+# Build Lumen's own desktop RPM and publish it to a local RPM-MD repository.
+echo "Building Lumen Desktop as a native Fedora RPM..."
+cmake -S "$ROOT/desktop" -B "$WORK/desktop-build" \
+  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build "$WORK/desktop-build" --parallel
+cpack --config "$WORK/desktop-build/CPackConfig.cmake" -G RPM -B "$RPM_OUTPUT"
+RPM_PACKAGE="$(find "$RPM_OUTPUT" -maxdepth 1 -type f -name '*.rpm' -print -quit)"
+[[ -n "$RPM_PACKAGE" && -s "$RPM_PACKAGE" ]] || fail "CMake/CPack did not produce the Lumen Desktop RPM."
+rpm -qp --info "$RPM_PACKAGE"
+install -m 0644 "$RPM_PACKAGE" "$LOCAL_REPO/"
+createrepo_c "$LOCAL_REPO"
 
-cleanup() {
-  set +e
-  for target in "$ROOTFS/run" "$ROOTFS/sys" "$ROOTFS/proc" "$ROOTFS/dev/pts" "$ROOTFS/dev"; do
-    if mountpoint -q "$target"; then umount -lf "$target"; fi
-  done
-  if mountpoint -q "$ISO_MOUNT"; then umount "$ISO_MOUNT"; fi
-  if [[ "$BUILD_OK" -ne 1 ]]; then rm -f "$OUTPUT_ISO" "${OUTPUT_ISO}.sha256"; fi
-  rm -rf "$WORK"
-}
-trap cleanup EXIT INT TERM
-
-echo "Verifying the official Kubuntu 26.04.1 ISO checksum..."
-curl -fsSL "$BASE_URL/SHA256SUMS" -o "$WORK/SHA256SUMS"
-EXPECTED_SHA="$(awk -v name="$ISO_NAME" '$2 == name || $2 == "*" name {print $1}' "$WORK/SHA256SUMS")"
-ACTUAL_SHA="$(sha256sum "$BASE_ISO" | awk '{print $1}')"
-[[ -n "$EXPECTED_SHA" && "$ACTUAL_SHA" == "$EXPECTED_SHA" ]] || {
-  echo "ISO checksum mismatch. Do not continue with an unverified base image." >&2
-  exit 1
-}
-
-echo "Mounting base image and extracting the live filesystem..."
-mount -o loop,ro "$BASE_ISO" "$ISO_MOUNT"
-[[ -f "$ISO_MOUNT/casper/filesystem.squashfs" && -f "$ISO_MOUNT/md5sum.txt" ]] || {
-  echo "The supplied image does not have the expected Kubuntu casper layout." >&2
-  exit 1
-}
-unsquashfs -no-progress -d "$ROOTFS" "$ISO_MOUNT/casper/filesystem.squashfs"
-
-echo "Preparing the chroot and installing the Lumen package..."
-install -d "$ROOTFS/tmp/lumen-build" "$ROOTFS/etc/skel/.config"
-install -m 0644 "$LUMEN_DEB" "$ROOTFS/tmp/lumen-build/lumen-desktop.deb"
-rm -f "$ROOTFS/etc/resolv.conf"
-cp -L /etc/resolv.conf "$ROOTFS/etc/resolv.conf"
-
-mount --bind /dev "$ROOTFS/dev"
-mount --bind /dev/pts "$ROOTFS/dev/pts"
-mount -t proc proc "$ROOTFS/proc"
-mount -t sysfs sysfs "$ROOTFS/sys"
-mount --bind /run "$ROOTFS/run"
-
-# Remove the live installer medium from every APT source format.
-# Kubuntu may encode it as "deb cdrom:[...]" or as a deb822 "URIs: file:/cdrom".
-python3 - "$ROOTFS/etc/apt" <<'PY'
-import pathlib, sys
-root = pathlib.Path(sys.argv[1])
-needles = ("cdrom:", "file:/cdrom", "file:///cdrom")
-for path in root.rglob("*"):
-    if not path.is_file() or path.suffix not in (".list", ".sources") and path.name != "sources.list":
-        continue
-    try:
-        text = path.read_text()
-    except (UnicodeDecodeError, OSError):
-        continue
-    if path.suffix == ".sources":
-        blocks = []
-        for block in text.split("\\n\\n"):
-            if block.strip() and not any(n in block.lower() for n in needles):
-                blocks.append(block.strip())
-        updated = "\\n\\n".join(blocks) + ("\\n" if blocks else "")
-    else:
-        updated = "".join(line for line in text.splitlines(keepends=True)
-                          if not any(n in line.lower() for n in needles))
-    path.write_text(updated)
-PY
-if grep -RniE 'cdrom:|file:/cdrom|file:///cdrom' "$ROOTFS/etc/apt"; then
-  echo "A stale installer-medium APT source remains." >&2
-  exit 1
+# Keep the official Fedora package graph and profiles, but give the composed image
+# a LumenOS product identity. The local repo is added only for this image build.
+if ! sed -i '0,/name="[^"]*"/s//name="LumenOS"/' "$KIWI_FILE"; then
+  fail "Could not set the KIWI image name."
 fi
-chroot "$ROOTFS" apt-get update
-chroot "$ROOTFS" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /tmp/lumen-build/lumen-desktop.deb
-chroot "$ROOTFS" apt-get clean
+grep -q 'name="LumenOS"' "$KIWI_FILE" || fail "KIWI image identity was not changed to LumenOS."
 
-cat > "$ROOTFS/etc/skel/.config/kdeglobals" <<'EOF'
-[General]
-ColorScheme=Lumen
-EOF
-cat > "$ROOTFS/etc/skel/.config/plasmarc" <<'EOF'
-[Theme]
-name=lumen
-EOF
+echo "Composing Fedora ${FEDORA_RELEASE} KDE Live as LumenOS..."
+kiwi-ng --type iso \
+  --profile KDE-Desktop-Live \
+  --kiwi-file "$KIWI_FILE" \
+  system build \
+  --description "$KIWI_SRC" \
+  --target-dir "$RESULT" \
+  --add-repo "file://$LOCAL_REPO,rpm-md,lumenos-local" \
+  --add-package lumen-desktop \
+  --set-type-attr volid=LUMENOS
 
-rm -f "$ROOTFS/tmp/lumen-build/lumen-desktop.deb"
-rm -rf "$ROOTFS/var/lib/apt/lists/"*
+BUILT_ISO="$(find "$RESULT" -maxdepth 6 -type f -name '*.iso' -print -quit)"
+[[ -n "$BUILT_ISO" && -s "$BUILT_ISO" ]] || fail "Fedora KIWI did not produce a bootable ISO."
+install -D -m 0644 "$BUILT_ISO" "$OUTPUT"
+xorriso -indev "$OUTPUT" -report_el_torito plain > "$OUTPUT.boot.txt"
+xorriso -indev "$OUTPUT" -pvd_info 2>&1 | tee "$OUTPUT.volume.txt"
+grep -qi 'LUMENOS' "$OUTPUT.volume.txt" || fail "ISO volume label does not identify LumenOS."
+sha256sum "$OUTPUT" | tee "$OUTPUT.sha256"
 
-for target in "$ROOTFS/run" "$ROOTFS/sys" "$ROOTFS/proc" "$ROOTFS/dev/pts" "$ROOTFS/dev"; do
-  umount "$target"
-done
-
-echo "Rebuilding the live filesystem..."
-du -sx --block-size=1 "$ROOTFS" | awk '{print $1}' > "$WORK/filesystem.size"
-mksquashfs "$ROOTFS" "$WORK/filesystem.squashfs" -comp xz -b 1M -noappend -processors "$(nproc)"
-# The rebuilt SquashFS is self-contained; remove the expanded tree before xorriso writes the ISO.
-rm -rf "$ROOTFS"
-
-awk '$2 != "./casper/filesystem.squashfs" && $2 != "./casper/filesystem.size" {print}' "$ISO_MOUNT/md5sum.txt" > "$WORK/md5sum.txt"
-(
-  cd "$WORK"
-  md5sum filesystem.squashfs | sed 's|  filesystem.squashfs|  ./casper/filesystem.squashfs|'
-  md5sum filesystem.size | sed 's|  filesystem.size|  ./casper/filesystem.size|'
-) >> "$WORK/md5sum.txt"
-
-echo "Rebuilding the bootable ISO while preserving the original UEFI/BIOS boot entries..."
-xorriso \
-  -indev "$BASE_ISO" \
-  -outdev "$OUTPUT_ISO" \
-  -map "$WORK/filesystem.squashfs" /casper/filesystem.squashfs \
-  -map "$WORK/filesystem.size" /casper/filesystem.size \
-  -map "$WORK/md5sum.txt" /md5sum.txt \
-  -volid LUMEN_26_04_1 \
-  -boot_image any replay \
-  -compliance no_emul_toc \
-  -padding included \
-  -commit
-
-[[ -s "$OUTPUT_ISO" ]] || {
-  echo "ISO creation failed." >&2
-  exit 1
-}
-xorriso -indev "$OUTPUT_ISO" -report_el_torito plain >/dev/null
-sha256sum "$OUTPUT_ISO" > "${OUTPUT_ISO}.sha256"
-BUILD_OK=1
-
-echo
-echo "Lumen ISO created: $OUTPUT_ISO"
-echo "Checksum: ${OUTPUT_ISO}.sha256"
-echo "This is a community remix based on Kubuntu 26.04.1; it is not signed by Ubuntu."
-echo "Test it in a disposable UEFI virtual machine before writing USB media or installing."
+echo "Created $OUTPUT"
+echo "This is a Fedora-derived LumenOS preview, not yet a from-scratch independent base."
